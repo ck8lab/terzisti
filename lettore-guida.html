@@ -12,7 +12,7 @@
 * { box-sizing: border-box; }
 html, body { width: 100%; height: 100%; margin: 0; }
 body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: #343940; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-.reader-header { flex: 0 0 auto; z-index: 2; padding: .65rem 1rem; background: var(--ink); box-shadow: 0 2px 12px rgba(0,0,0,.24); }
+.reader-header { flex: 0 0 auto; z-index: 2; padding: calc(.65rem + env(safe-area-inset-top)) 1rem .65rem; background: var(--ink); box-shadow: 0 2px 12px rgba(0,0,0,.24); }
 .header-main { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .6rem; }
 .header-main h1 { overflow: hidden; margin: 0; font-size: 1rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .reader-header .btn { min-height: 44px; }
@@ -21,13 +21,13 @@ body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; ove
 .page-indicator { display: flex; align-items: center; gap: .4rem; margin: 0; color: #fff; white-space: nowrap; }
 .page-indicator input { width: 4.5rem; min-height: 44px; text-align: center; }
 .zoom-label { min-width: 3.2rem; color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
-.reader-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: .75rem; overscroll-behavior: contain; }
+.reader-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; align-items: safe center; justify-content: safe center; padding: .75rem .75rem calc(.75rem + env(safe-area-inset-bottom)); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .pdf-canvas { display: block; flex: 0 0 auto; max-width: none; background: #fff; box-shadow: 0 3px 18px rgba(0,0,0,.35); }
 .reader-status { position: absolute; top: .75rem; left: 50%; z-index: 1; max-width: calc(100% - 1.5rem); transform: translateX(-50%); padding: .45rem .8rem; border-radius: 999px; background: rgba(26,26,26,.88); color: #fff; text-align: center; font-size: .9rem; }
 .reader-status:empty { display: none; }
 .reader-status.error { position: static; transform: none; margin: auto; border-radius: .5rem; background: #842029; }
 @media (max-width: 600px) {
-  .reader-header { padding: .5rem .6rem; }
+  .reader-header { padding: calc(.5rem + env(safe-area-inset-top)) .6rem .5rem; }
   .header-main { margin-bottom: .45rem; }
   .header-main h1 { font-size: .9rem; }
   .header-main .btn { padding-inline: .65rem; }
@@ -64,9 +64,9 @@ body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; ove
   <canvas class="pdf-canvas" id="pdf-canvas"></canvas>
   <div class="reader-status" id="reader-status" role="status" aria-live="polite">Caricamento manuale…</div>
 </main>
-<script type="module">
-const pdfJsVersion = "6.5.438";
-const pdfJsBase = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfJsVersion}`;
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js"></script>
+<script>
+const pdfJsBase = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build";
 const status = document.getElementById("reader-status");
 const canvas = document.getElementById("pdf-canvas");
 const context = canvas.getContext("2d", { alpha: false });
@@ -81,6 +81,7 @@ let pageNumber = 1;
 let zoom = 1;
 let renderTask = null;
 let renderVersion = 0;
+let resizeTimer = null;
 
 function showError(message) {
   status.textContent = message;
@@ -106,7 +107,9 @@ async function renderPage() {
     const availableHeight = Math.max(160, stage.clientHeight - 24);
     const fitScale = Math.min(availableWidth / baseViewport.width, availableHeight / baseViewport.height);
     const viewport = page.getViewport({ scale: fitScale * zoom });
-    const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+    const deviceScale = Math.min(window.devicePixelRatio || 1, 2);
+    const canvasPixelLimit = 12000000;
+    const outputScale = Math.min(deviceScale, Math.sqrt(canvasPixelLimit / (viewport.width * viewport.height)));
     canvas.width = Math.ceil(viewport.width * outputScale);
     canvas.height = Math.ceil(viewport.height * outputScale);
     canvas.style.width = `${viewport.width}px`;
@@ -149,7 +152,10 @@ document.getElementById("page-input").addEventListener("change", () => {
   renderPage().catch(() => showError("Errore durante la visualizzazione della pagina."));
 });
 window.addEventListener("resize", () => {
-  if (pdf) renderPage().catch(() => showError("Errore durante il ridimensionamento della pagina."));
+  window.clearTimeout(resizeTimer);
+  resizeTimer = window.setTimeout(() => {
+    if (pdf) renderPage().catch(() => showError("Errore durante il ridimensionamento della pagina."));
+  }, 180);
 });
 
 async function loadGuide() {
@@ -163,14 +169,23 @@ async function loadGuide() {
   document.title = `${guide.title} - Gestione Terzisti`;
   document.getElementById("guide-title").textContent = guide.title;
 
-  const pdfjsLib = await import(`${pdfJsBase}/pdf.min.mjs`);
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `${pdfJsBase}/pdf.worker.min.mjs`;
-  pdf = await pdfjsLib.getDocument({
+  const pdfjsLib = window.pdfjsLib;
+  if (!pdfjsLib) throw new Error("Lettore PDF non disponibile in questo browser");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = `${pdfJsBase}/pdf.worker.min.js`;
+  const pdfOptions = {
     url: guide.file,
     rangeChunkSize: 65536,
     disableStream: true,
     disableAutoFetch: true
-  }).promise;
+  };
+  try {
+    pdf = await pdfjsLib.getDocument(pdfOptions).promise;
+  } catch (rangeError) {
+    console.warn("Caricamento a porzioni non riuscito; provo la modalità compatibile Safari.", rangeError);
+    status.classList.remove("error");
+    status.textContent = "Safari sta preparando il manuale per la lettura…";
+    pdf = await pdfjsLib.getDocument({ url: guide.file, disableRange: true }).promise;
+  }
   pageCount.textContent = `di ${pdf.numPages}`;
   pageInput.max = pdf.numPages;
   await renderPage();
