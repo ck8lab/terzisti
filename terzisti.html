@@ -11,11 +11,19 @@ body{display:flex;flex-direction:column;min-height:100%;}
 main{flex:1;padding:70px 20px 20px 20px;background:#f8f9fa;}
 footer{background:#1a1a1a;color:#fff;text-align:center;padding:1rem;}
 footer a{color:#ffcc00;text-decoration:none;}
+@media (max-width: 575.98px) {
+  main.container { padding-inline: .75rem; }
+  .navbar .container-fluid { padding-inline: 1rem; }
+  .navbar .container-fluid > div:last-child { display: flex; gap: .5rem; }
+  .navbar .container-fluid > div:last-child .btn { margin: 0 !important; padding-inline: .65rem; font-size: .85rem; }
+  #listTerzisti .list-group-item { gap: .75rem; overflow-wrap: anywhere; }
+  footer { padding: .85rem; }
+}
 </style>
 </head>
 <body>
 
-<nav class="navbar navbar-dark bg-dark fixed-top">
+<nav class="navbar navbar-dark bg-dark fixed-top" aria-label="Navigazione principale">
   <div class="container-fluid d-flex justify-content-between align-items-center">
     <a class="btn btn-warning fw-bold shadow-sm px-3" href="index.html">
       <i class="bi bi-house-door-fill"></i> HOME

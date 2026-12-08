@@ -50,8 +50,8 @@
     color: var(--primary-color);
   }
   .card-terzisti .icon-wrapper { color: #ffc107; }
-  .card-magazzino .icon-wrapper { color: #0dcaf0; }
   .card-admin .icon-wrapper { color: #6c757d; }
+  .card-guide .icon-wrapper { color: #198754; }
   
   .card-title { font-weight: 700; margin-bottom: 15px; }
   .card-text { color: #666; font-size: 1.1rem; }
@@ -59,13 +59,28 @@
   footer { background: var(--dark-bg); color: #fff; text-align: center; padding: 1.5rem; margin-top: auto; }
   footer a { color: var(--secondary-color); text-decoration: none; }
   .shadow-text { text-shadow: 2px 2px 8px rgba(0,0,0,0.8); }
+  .dashboard-card { min-height: 100%; }
+  @media (max-width: 575.98px) {
+    .navbar .container-fluid { padding-inline: 1rem; }
+    .navbar-brand { font-size: .95rem; }
+    .navbar .btn { padding: .375rem .625rem; }
+    .hero-section { padding: 64px 0 56px; margin-bottom: 24px; }
+    .hero-section .display-4 { font-size: clamp(1.8rem, 8vw, 2.5rem); }
+    main.container { padding-inline: 1rem; }
+    .dashboard-card { padding: 2rem 1rem !important; border-radius: 16px; }
+    .dashboard-card .display-5 { font-size: 2rem; }
+    .dashboard-card .card-text { font-size: 1.1rem !important; }
+    .dashboard-card .btn { padding: .65rem 2rem !important; }
+    .card-link:hover { transform: none; }
+    footer { padding: 1rem; }
+  }
 </style>
 </head>
 <body>
 
-<nav class="navbar navbar-expand-lg navbar-dark fixed-top">
+<nav class="navbar navbar-expand-lg navbar-dark fixed-top" aria-label="Navigazione principale">
   <div class="container-fluid">
-    <a class="navbar-brand fw-bold" href="#">GESTIONE TERZISTI</a>
+    <a class="navbar-brand fw-bold" href="index.html">GESTIONE TERZISTI</a>
     <div class="d-flex">
       <button class="btn btn-outline-light" id="logoutBtn">Logout <i class="bi bi-box-arrow-right"></i></button>
     </div>
@@ -82,7 +97,7 @@
 
   <main class="container mb-5 text-center">
     <div class="row justify-content-center g-4">
-      <div class="col-md-5">
+      <div class="col-12 col-md-5">
         <a href="gestione_terzisti.html" class="card-link">
           <div class="card dashboard-card card-terzisti shadow-sm py-5">
             <div class="icon-wrapper">
@@ -96,16 +111,16 @@
           </div>
         </a>
       </div>
-      <div class="col-md-5">
-        <a href="magazzino.html" class="card-link">
-          <div class="card dashboard-card card-magazzino shadow-sm py-5">
+      <div class="col-12 col-md-5">
+        <a href="guide-carrelli.html" class="card-link">
+          <div class="card dashboard-card card-guide shadow-sm py-5">
             <div class="icon-wrapper">
-              <i class="bi bi-box-seam-fill"></i>
+              <i class="bi bi-file-earmark-pdf-fill"></i>
             </div>
-            <h2 class="card-title display-5">MAGAZZINO</h2>
-            <p class="card-text fs-4">Gestione cartoni e ubicazioni</p>
+            <h2 class="card-title display-5">GUIDE CARRELLI</h2>
+            <p class="card-text fs-4">Raccolta di guide PDF per costruire carrelli</p>
             <div class="mt-4">
-              <span class="btn btn-info text-white btn-lg px-5 py-3 rounded-pill fw-bold shadow">ENTRA <i class="bi bi-chevron-right"></i></span>
+              <span class="btn btn-success btn-lg px-5 py-3 rounded-pill fw-bold shadow">APRI GUIDE <i class="bi bi-chevron-right"></i></span>
             </div>
           </div>
         </a>

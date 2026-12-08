@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Raccolta di guide PDF per la costruzione dei carrelli.">
+<title>Guide carrelli - Gestione Terzisti</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+<style>
+:root { --ink: #1a1a1a; --accent: #ffcc00; }
+html, body { min-height: 100%; margin: 0; }
+body { min-height: 100vh; display: flex; flex-direction: column; padding-top: 70px; background: #f0f2f5; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+.navbar, footer { background: var(--ink); }
+main { flex: 1; padding-block: 2rem 3rem; }
+.page-heading { max-width: 760px; margin: 0 auto 2rem; text-align: center; }
+.page-heading .eyebrow { color: #198754; font-size: .8rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.guide-card { height: 100%; border: 0; border-radius: 18px; box-shadow: 0 8px 26px rgba(20, 32, 48, .07); }
+.guide-icon { display: grid; width: 52px; height: 52px; place-items: center; border-radius: 14px; background: #e8f4ec; color: #198754; font-size: 1.5rem; }
+.empty-state { max-width: 640px; margin-inline: auto; padding: 2.5rem 1.5rem; border: 1px dashed #bdc7d1; border-radius: 18px; background: #fff; text-align: center; }
+.empty-state .empty-icon { color: #198754; font-size: 2rem; }
+footer { margin-top: auto; padding: 1rem; color: #fff; text-align: center; }
+footer a { color: var(--accent); text-decoration: none; }
+@media (max-width: 575.98px) {
+  body { padding-top: 64px; }
+  .navbar .container-fluid { padding-inline: 1rem; }
+  .navbar .btn { padding: .375rem .625rem; }
+  main { padding: 1.5rem 1rem 2rem; }
+  .page-heading { margin-bottom: 1.5rem; }
+  .page-heading h1 { font-size: 1.9rem; }
+  .empty-state { padding: 2rem 1rem; }
+}
+</style>
+</head>
+<body>
+<nav class="navbar navbar-dark fixed-top" aria-label="Navigazione principale">
+  <div class="container gap-2">
+    <a class="btn btn-warning fw-bold" href="index.html"><i class="bi bi-house-door-fill me-1"></i> HOME</a>
+    <span class="navbar-text text-white fw-semibold">GESTIONE TERZISTI</span>
+  </div>
+</nav>
+<main class="container">
+  <header class="page-heading">
+    <p class="eyebrow mb-2">Documentazione</p>
+    <h1 class="fw-bold mb-3">Guide per costruire carrelli</h1>
+    <p class="lead text-secondary mb-0">Raccolta di istruzioni in PDF. Seleziona una guida per aprirla nel browser.</p>
+  </header>
+  <section aria-label="Elenco delle guide PDF">
+    <div id="guide-list" class="row g-3"></div>
+    <div id="empty-state" class="empty-state">
+      <div class="empty-icon mb-3"><i class="bi bi-file-earmark-pdf"></i></div>
+      <h2 class="h5 fw-bold">Nessuna guida caricata</h2>
+      <p class="text-secondary mb-0">Qui compariranno i PDF quando verranno aggiunti alla raccolta.</p>
+    </div>
+  </section>
+</main>
+<footer><p class="mb-0">Sito web realizzato da <a href="https://ck8lab.github.io/kevincellura/" target="_blank" rel="noopener noreferrer">CK8LAB</a></p></footer>
+<script>
+// Quando carichi un PDF nella cartella "guide", aggiungilo qui con il suo nome e percorso.
+const guidePdf = [
+  {
+    title: "Carrello Arrosti Versailles",
+    file: "guide/Carrello_Arrosti_Versailles_Manuale_DEFINITIVO.pdf"
+  }
+];
+
+const guideList = document.getElementById("guide-list");
+const emptyState = document.getElementById("empty-state");
+
+guidePdf.forEach((guide) => {
+  const column = document.createElement("div");
+  column.className = "col-12 col-md-6 col-lg-4";
+
+  const card = document.createElement("article");
+  card.className = "card guide-card";
+  card.innerHTML = `
+    <div class="card-body d-flex align-items-center gap-3">
+      <span class="guide-icon flex-shrink-0"><i class="bi bi-file-earmark-pdf-fill"></i></span>
+      <div class="flex-grow-1 min-w-0">
+        <h2 class="h6 fw-bold mb-1"></h2>
+        <span class="small text-secondary">Documento PDF</span>
+      </div>
+      <i class="bi bi-arrow-up-right text-secondary" aria-hidden="true"></i>
+    </div>`;
+
+  card.querySelector("h2").textContent = guide.title;
+  const link = document.createElement("a");
+  link.className = "stretched-link";
+  link.href = guide.file;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.setAttribute("aria-label", `Apri la guida ${guide.title} in una nuova scheda`);
+  card.appendChild(link);
+  column.appendChild(card);
+  guideList.appendChild(column);
+});
+
+if (guidePdf.length) emptyState.classList.add("d-none");
+</script>
+</body>
+</html>
