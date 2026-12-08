@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a1a">
+<title>Lettore guida - Gestione Terzisti</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+<style>
+:root { color-scheme: dark; --ink: #1a1a1a; --accent: #ffcc00; }
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; }
+body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: #343940; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+.reader-header { flex: 0 0 auto; z-index: 2; padding: .65rem 1rem; background: var(--ink); box-shadow: 0 2px 12px rgba(0,0,0,.24); }
+.header-main { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .6rem; }
+.header-main h1 { overflow: hidden; margin: 0; font-size: 1rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.reader-header .btn { min-height: 44px; }
+.reader-controls { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+.reader-controls .btn { min-width: 44px; }
+.page-indicator { display: flex; align-items: center; gap: .4rem; margin: 0; color: #fff; white-space: nowrap; }
+.page-indicator input { width: 4.5rem; min-height: 44px; text-align: center; }
+.zoom-label { min-width: 3.2rem; color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
+.reader-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: .75rem; overscroll-behavior: contain; }
+.pdf-canvas { display: block; flex: 0 0 auto; max-width: none; background: #fff; box-shadow: 0 3px 18px rgba(0,0,0,.35); }
+.reader-status { position: absolute; top: .75rem; left: 50%; z-index: 1; max-width: calc(100% - 1.5rem); transform: translateX(-50%); padding: .45rem .8rem; border-radius: 999px; background: rgba(26,26,26,.88); color: #fff; text-align: center; font-size: .9rem; }
+.reader-status:empty { display: none; }
+.reader-status.error { position: static; transform: none; margin: auto; border-radius: .5rem; background: #842029; }
+@media (max-width: 600px) {
+  .reader-header { padding: .5rem .6rem; }
+  .header-main { margin-bottom: .45rem; }
+  .header-main h1 { font-size: .9rem; }
+  .header-main .btn { padding-inline: .65rem; }
+  .reader-controls { display: grid; grid-template-columns: 44px minmax(100px, 1fr) 44px 40px 3rem 40px; gap: .3rem; }
+  .reader-controls .btn { min-width: 40px; min-height: 42px; padding: .35rem; }
+  .page-indicator { justify-content: center; gap: .2rem; font-size: .85rem; }
+  .page-indicator input { width: 3.4rem; min-height: 42px; padding: .25rem; }
+  .zoom-label { min-width: 2.8rem; font-size: .82rem; }
+  .reader-stage { padding: .35rem; }
+}
+@media (max-width: 370px) {
+  .reader-controls { grid-template-columns: 40px minmax(84px, 1fr) 40px 36px 2.7rem 36px; gap: .2rem; }
+  .reader-controls .btn { min-width: 36px; }
+}
+</style>
+</head>
+<body>
+<header class="reader-header">
+  <div class="header-main">
+    <a class="btn btn-warning fw-bold" href="guide-carrelli.html"><i class="bi bi-arrow-left me-1"></i> Guide</a>
+    <h1 id="guide-title">Lettore PDF</h1>
+    <span aria-hidden="true" style="width:1px"></span>
+  </div>
+  <div class="reader-controls" role="toolbar" aria-label="Controlli del lettore PDF">
+    <button class="btn btn-outline-light" id="previous-page" type="button" aria-label="Pagina precedente"><i class="bi bi-chevron-left"></i></button>
+    <label class="page-indicator"><input class="form-control" id="page-input" type="number" min="1" value="1" aria-label="Numero pagina"><span id="page-count">di …</span></label>
+    <button class="btn btn-outline-light" id="next-page" type="button" aria-label="Pagina successiva"><i class="bi bi-chevron-right"></i></button>
+    <button class="btn btn-outline-light" id="zoom-out" type="button" aria-label="Riduci zoom"><i class="bi bi-zoom-out"></i></button>
+    <span class="zoom-label" id="zoom-label">100%</span>
+    <button class="btn btn-outline-light" id="zoom-in" type="button" aria-label="Aumenta zoom"><i class="bi bi-zoom-in"></i></button>
+  </div>
+</header>
+<main class="reader-stage" id="reader-stage" aria-label="Pagina del manuale">
+  <canvas class="pdf-canvas" id="pdf-canvas"></canvas>
+  <div class="reader-status" id="reader-status" role="status" aria-live="polite">Caricamento manuale…</div>
+</main>
+<script type="module">
+const pdfJsVersion = "6.5.438";
+const pdfJsBase = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfJsVersion}`;
+const status = document.getElementById("reader-status");
+const canvas = document.getElementById("pdf-canvas");
+const context = canvas.getContext("2d", { alpha: false });
+const stage = document.getElementById("reader-stage");
+const pageInput = document.getElementById("page-input");
+const pageCount = document.getElementById("page-count");
+const zoomLabel = document.getElementById("zoom-label");
+const previousButton = document.getElementById("previous-page");
+const nextButton = document.getElementById("next-page");
+let pdf = null;
+let pageNumber = 1;
+let zoom = 1;
+let renderTask = null;
+let renderVersion = 0;
+
+function showError(message) {
+  status.textContent = message;
+  status.classList.add("error");
+  canvas.hidden = true;
+}
+
+async function renderPage() {
+  if (!pdf) return;
+  const thisRender = ++renderVersion;
+  if (renderTask) renderTask.cancel();
+  status.classList.remove("error");
+  status.textContent = `Caricamento pagina ${pageNumber}…`;
+  pageInput.value = pageNumber;
+  previousButton.disabled = pageNumber <= 1;
+  nextButton.disabled = pageNumber >= pdf.numPages;
+
+  try {
+    const page = await pdf.getPage(pageNumber);
+    if (thisRender !== renderVersion) return;
+    const baseViewport = page.getViewport({ scale: 1 });
+    const availableWidth = Math.max(100, stage.clientWidth - 24);
+    const availableHeight = Math.max(160, stage.clientHeight - 24);
+    const fitScale = Math.min(availableWidth / baseViewport.width, availableHeight / baseViewport.height);
+    const viewport = page.getViewport({ scale: fitScale * zoom });
+    const outputScale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.ceil(viewport.width * outputScale);
+    canvas.height = Math.ceil(viewport.height * outputScale);
+    canvas.style.width = `${viewport.width}px`;
+    canvas.style.height = `${viewport.height}px`;
+    canvas.hidden = false;
+    context.setTransform(outputScale, 0, 0, outputScale, 0, 0);
+    renderTask = page.render({ canvasContext: context, viewport });
+    await renderTask.promise;
+    if (thisRender !== renderVersion) return;
+    renderTask = null;
+    status.textContent = "";
+    zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+  } catch (error) {
+    if (error?.name === "RenderingCancelledException") return;
+    throw error;
+  }
+}
+
+function changePage(amount) {
+  if (!pdf) return;
+  pageNumber = Math.max(1, Math.min(pdf.numPages, pageNumber + amount));
+  renderPage().catch((error) => showError("Errore durante la visualizzazione della pagina."));
+}
+
+document.getElementById("previous-page").addEventListener("click", () => changePage(-1));
+document.getElementById("next-page").addEventListener("click", () => changePage(1));
+document.getElementById("zoom-in").addEventListener("click", () => {
+  zoom = Math.min(3, zoom + 0.2);
+  renderPage().catch(() => showError("Errore durante lo zoom della pagina."));
+});
+document.getElementById("zoom-out").addEventListener("click", () => {
+  zoom = Math.max(0.6, zoom - 0.2);
+  renderPage().catch(() => showError("Errore durante lo zoom della pagina."));
+});
+document.getElementById("page-input").addEventListener("change", () => {
+  if (!pdf) return;
+  const requested = Number(pageInput.value);
+  if (!Number.isFinite(requested)) return;
+  pageNumber = Math.max(1, Math.min(pdf.numPages, Math.trunc(requested)));
+  renderPage().catch(() => showError("Errore durante la visualizzazione della pagina."));
+});
+window.addEventListener("resize", () => {
+  if (pdf) renderPage().catch(() => showError("Errore durante il ridimensionamento della pagina."));
+});
+
+async function loadGuide() {
+  const id = new URLSearchParams(window.location.search).get("id");
+  if (!id) throw new Error("Guida non specificata");
+  const response = await fetch("guide/indice.json");
+  if (!response.ok) throw new Error("Elenco guide non disponibile");
+  const guides = await response.json();
+  const guide = guides.find((item) => item.id === id);
+  if (!guide) throw new Error("Guida non trovata");
+  document.title = `${guide.title} - Gestione Terzisti`;
+  document.getElementById("guide-title").textContent = guide.title;
+
+  const pdfjsLib = await import(`${pdfJsBase}/pdf.min.mjs`);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = `${pdfJsBase}/pdf.worker.min.mjs`;
+  pdf = await pdfjsLib.getDocument({
+    url: guide.file,
+    rangeChunkSize: 65536,
+    disableStream: true,
+    disableAutoFetch: true
+  }).promise;
+  pageCount.textContent = `di ${pdf.numPages}`;
+  pageInput.max = pdf.numPages;
+  await renderPage();
+}
+
+loadGuide().catch((error) => {
+  console.error("Errore apertura guida:", error);
+  showError("Non riesco a visualizzare il manuale. Torna all’elenco e riprova con una connessione stabile.");
+});
+</script>
+</body>
+</html>

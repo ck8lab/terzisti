@@ -15,35 +15,22 @@ body { min-height: 100vh; display: flex; flex-direction: column; padding-top: 70
 main { flex: 1; padding-block: 2rem 3rem; }
 .page-heading { max-width: 760px; margin: 0 auto 2rem; text-align: center; }
 .page-heading .eyebrow { color: #198754; font-size: .8rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-.guide-card { height: 100%; border: 0; border-radius: 18px; box-shadow: 0 8px 26px rgba(20, 32, 48, .07); }
+.guide-card { height: 100%; border: 0; border-radius: 18px; box-shadow: 0 8px 26px rgba(20, 32, 48, .07); transition: transform .18s ease, box-shadow .18s ease; }
+.guide-link { display: block; height: 100%; color: inherit; text-decoration: none; }
+.guide-link:hover .guide-card, .guide-link:focus-visible .guide-card { transform: translateY(-3px); box-shadow: 0 12px 30px rgba(20, 32, 48, .13); }
 .guide-icon { display: grid; width: 52px; height: 52px; place-items: center; border-radius: 14px; background: #e8f4ec; color: #198754; font-size: 1.5rem; }
-.guide-reader { overflow: hidden; border: 0; border-radius: 16px; background: #20242a; box-shadow: 0 8px 26px rgba(20, 32, 48, .12); }
-.reader-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.25rem; color: #fff; }
-.reader-toolbar h2 { margin: 0; font-size: 1rem; }
-.reader-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; }
-.reader-controls .btn { min-width: 44px; min-height: 44px; }
-.page-indicator { display: flex; align-items: center; gap: .4rem; color: #fff; }
-.page-indicator input { width: 4.5rem; min-height: 44px; text-align: center; }
-.canvas-frame { min-height: 50vh; max-height: 76vh; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: .75rem; background: #454a52; overscroll-behavior: contain; }
-.pdf-canvas { display: block; max-width: none; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.25); }
-.reader-status { padding: .75rem 1rem; color: #fff; text-align: center; }
 .empty-state { max-width: 640px; margin-inline: auto; padding: 2.5rem 1.5rem; border: 1px dashed #bdc7d1; border-radius: 18px; background: #fff; text-align: center; }
 .empty-state .empty-icon { color: #198754; font-size: 2rem; }
 footer { margin-top: auto; padding: 1rem; color: #fff; text-align: center; }
 footer a { color: var(--accent); text-decoration: none; }
 @media (max-width: 575.98px) {
   body { padding-top: 64px; }
-  .navbar .container-fluid { padding-inline: 1rem; }
-  .navbar .btn { padding: .375rem .625rem; }
   main { padding: 1.5rem 1rem 2rem; }
   .page-heading { margin-bottom: 1.5rem; }
   .page-heading h1 { font-size: 1.9rem; }
   .empty-state { padding: 2rem 1rem; }
-  .reader-toolbar { align-items: stretch; padding: .875rem; }
-  .reader-controls { display: grid; width: 100%; grid-template-columns: repeat(4, minmax(44px, 1fr)); }
-  .page-indicator { grid-column: span 2; justify-content: center; }
-  .canvas-frame { min-height: 55vh; max-height: 68vh; padding: .4rem; }
 }
+@media (prefers-reduced-motion: reduce) { .guide-card { transition: none; } }
 </style>
 </head>
 <body>
@@ -57,171 +44,58 @@ footer a { color: var(--accent); text-decoration: none; }
   <header class="page-heading">
     <p class="eyebrow mb-2">Documentazione</p>
     <h1 class="fw-bold mb-3">Guide per costruire carrelli</h1>
-    <p class="lead text-secondary mb-0">Raccolta di istruzioni consultabili direttamente qui, anche da telefono.</p>
+    <p class="lead text-secondary mb-0">Apri una guida per leggerla a schermo intero, direttamente sul sito.</p>
   </header>
   <section aria-label="Elenco delle guide PDF">
     <div id="guide-list" class="row g-3"></div>
-    <div id="empty-state" class="empty-state">
+    <div id="empty-state" class="empty-state d-none">
       <div class="empty-icon mb-3"><i class="bi bi-file-earmark-pdf"></i></div>
-      <h2 class="h5 fw-bold">Nessuna guida caricata</h2>
-      <p class="text-secondary mb-0">Qui compariranno i PDF quando verranno aggiunti alla raccolta.</p>
+      <h2 class="h5 fw-bold">Nessuna guida disponibile</h2>
+      <p class="text-secondary mb-0">Le guide caricate compariranno qui.</p>
     </div>
+    <div id="load-error" class="alert alert-danger d-none" role="alert">Non riesco a caricare l’elenco delle guide. Riprova tra poco.</div>
   </section>
 </main>
 <footer><p class="mb-0">Sito web realizzato da <a href="https://ck8lab.github.io/kevincellura/" target="_blank" rel="noopener noreferrer">CK8LAB</a></p></footer>
 <script>
-// Quando carichi un PDF nella cartella "guide", aggiungilo qui con il suo nome e percorso.
-const guidePdf = [
-  {
-    id: "carrello-arrosti-versailles",
-    title: "Carrello Arrosti Versailles",
-    file: "guide/Carrello_Arrosti_Versailles_Manuale_DEFINITIVO.pdf"
-  }
-];
-
 const guideList = document.getElementById("guide-list");
 const emptyState = document.getElementById("empty-state");
+const loadError = document.getElementById("load-error");
 
-guidePdf.forEach((guide) => {
-  const column = document.createElement("div");
-  column.className = "col-12 col-md-6 col-lg-4";
-
-  const card = document.createElement("article");
-  card.className = "card guide-card";
-  card.innerHTML = `
-    <div class="card-body d-flex align-items-center gap-3">
-      <span class="guide-icon flex-shrink-0"><i class="bi bi-file-earmark-pdf-fill"></i></span>
-      <div class="flex-grow-1 min-w-0">
-        <h2 class="h6 fw-bold mb-1"></h2>
-        <span class="small text-secondary">Apri e leggi sul sito</span>
-      </div>
-      <i class="bi bi-arrow-up-right text-secondary" aria-hidden="true"></i>
-    </div>`;
-
-  card.querySelector("h2").textContent = guide.title;
-  const link = document.createElement("a");
-  link.className = "stretched-link";
-  link.href = `#guida-${guide.id}`;
-  link.setAttribute("aria-label", `Leggi ${guide.title} direttamente sul sito`);
-  link.addEventListener("click", async (event) => {
-    event.preventDefault();
-    await openGuide(guide);
+fetch("guide/indice.json")
+  .then((response) => {
+    if (!response.ok) throw new Error("Elenco guide non disponibile");
+    return response.json();
+  })
+  .then((guides) => {
+    emptyState.classList.toggle("d-none", guides.length > 0);
+    guides.forEach((guide) => {
+      const column = document.createElement("div");
+      column.className = "col-12 col-md-6 col-lg-4";
+      const link = document.createElement("a");
+      link.className = "guide-link";
+      link.href = `lettore-guida.html?id=${encodeURIComponent(guide.id)}`;
+      link.setAttribute("aria-label", `Apri la guida ${guide.title} a schermo intero`);
+      link.innerHTML = `
+        <article class="card guide-card">
+          <div class="card-body d-flex align-items-center gap-3">
+            <span class="guide-icon flex-shrink-0"><i class="bi bi-file-earmark-pdf-fill"></i></span>
+            <div class="flex-grow-1 min-w-0">
+              <h2 class="h6 fw-bold mb-1"></h2>
+              <span class="small text-secondary">Leggi a schermo intero</span>
+            </div>
+            <i class="bi bi-arrows-fullscreen text-secondary" aria-hidden="true"></i>
+          </div>
+        </article>`;
+      link.querySelector("h2").textContent = guide.title;
+      column.appendChild(link);
+      guideList.appendChild(column);
+    });
+  })
+  .catch((error) => {
+    console.error("Errore caricamento guide:", error);
+    loadError.classList.remove("d-none");
   });
-  card.appendChild(link);
-  column.appendChild(card);
-  guideList.appendChild(column);
-
-  const readerColumn = document.createElement("div");
-  readerColumn.className = "col-12 mt-3";
-  readerColumn.id = `guida-${guide.id}`;
-  readerColumn.innerHTML = `
-    <section class="guide-reader d-none" aria-label="Lettore della guida: ${guide.title}">
-      <div class="reader-toolbar">
-        <h2></h2>
-        <div class="reader-controls" aria-label="Controlli del lettore">
-          <button class="btn btn-outline-light" type="button" data-action="previous" aria-label="Pagina precedente"><i class="bi bi-chevron-left"></i></button>
-          <label class="page-indicator"><input class="form-control" data-page-input type="number" min="1" value="1" aria-label="Numero pagina"><span data-page-count></span></label>
-          <button class="btn btn-outline-light" type="button" data-action="next" aria-label="Pagina successiva"><i class="bi bi-chevron-right"></i></button>
-          <button class="btn btn-outline-light" type="button" data-action="zoom-out" aria-label="Riduci zoom"><i class="bi bi-zoom-out"></i></button>
-          <button class="btn btn-outline-light" type="button" data-action="zoom-in" aria-label="Aumenta zoom"><i class="bi bi-zoom-in"></i></button>
-        </div>
-      </div>
-      <div class="canvas-frame" data-canvas-frame><canvas class="pdf-canvas" aria-label="Pagina del manuale"></canvas></div>
-      <div class="reader-status" role="status" aria-live="polite" data-reader-status>Caricamento manuale…</div>
-    </section>`;
-  readerColumn.querySelector("h2").textContent = guide.title;
-  readerColumn.querySelector('[data-action="previous"]').addEventListener("click", () => changePage(guide, -1));
-  readerColumn.querySelector('[data-action="next"]').addEventListener("click", () => changePage(guide, 1));
-  readerColumn.querySelector('[data-action="zoom-out"]').addEventListener("click", () => changeZoom(guide, -0.2));
-  readerColumn.querySelector('[data-action="zoom-in"]').addEventListener("click", () => changeZoom(guide, 0.2));
-  readerColumn.querySelector("[data-page-input]").addEventListener("change", (event) => goToPage(guide, Number(event.target.value)));
-  guideList.appendChild(readerColumn);
-});
-
-if (guidePdf.length) emptyState.classList.add("d-none");
-
-const pdfJsVersion = "6.5.438";
-const pdfJsBase = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfJsVersion}`;
-const readerState = new Map();
-
-async function openGuide(guide) {
-  const reader = document.getElementById(`guida-${guide.id}`);
-  const section = reader.querySelector(".guide-reader");
-  section.classList.remove("d-none");
-  section.scrollIntoView({ behavior: "smooth", block: "start" });
-  reader.querySelector("[data-reader-status]").textContent = "Caricamento del manuale…";
-
-  try {
-    let state = readerState.get(guide.id);
-    if (!state) {
-      const pdfjsLib = await import(`${pdfJsBase}/pdf.min.mjs`);
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `${pdfJsBase}/pdf.worker.min.mjs`;
-      // GitHub Pages supports byte ranges: load only the portions needed for reading.
-      const pdf = await pdfjsLib.getDocument({
-        url: guide.file,
-        rangeChunkSize: 65536,
-        disableStream: true,
-        disableAutoFetch: true
-      }).promise;
-      state = { pdf, page: 1, zoom: 1, rendering: null };
-      readerState.set(guide.id, state);
-      reader.querySelector("[data-page-count]").textContent = `di ${pdf.numPages}`;
-      const input = reader.querySelector("[data-page-input]");
-      input.max = pdf.numPages;
-    }
-    await renderPage(guide, state);
-  } catch (error) {
-    console.error("Errore apertura guida PDF:", error);
-    reader.querySelector("[data-reader-status]").textContent = "Non riesco a visualizzare il manuale. Riprova con una connessione stabile.";
-  }
-}
-
-async function renderPage(guide, state) {
-  const reader = document.getElementById(`guida-${guide.id}`);
-  const canvas = reader.querySelector("canvas");
-  const frame = reader.querySelector("[data-canvas-frame]");
-  const status = reader.querySelector("[data-reader-status]");
-  const input = reader.querySelector("[data-page-input]");
-  status.textContent = `Caricamento pagina ${state.page}…`;
-  input.value = state.page;
-  const page = await state.pdf.getPage(state.page);
-  const baseViewport = page.getViewport({ scale: 1 });
-  const fitScale = Math.max(0.1, (frame.clientWidth - 24) / baseViewport.width);
-  const viewport = page.getViewport({ scale: fitScale * state.zoom });
-  const outputScale = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.ceil(viewport.width * outputScale);
-  canvas.height = Math.ceil(viewport.height * outputScale);
-  canvas.style.width = `${viewport.width}px`;
-  canvas.style.height = `${viewport.height}px`;
-  const context = canvas.getContext("2d", { alpha: false });
-  context.setTransform(outputScale, 0, 0, outputScale, 0, 0);
-  if (state.rendering) state.rendering.cancel();
-  state.rendering = page.render({ canvasContext: context, viewport });
-  await state.rendering.promise;
-  state.rendering = null;
-  status.textContent = `Pagina ${state.page} di ${state.pdf.numPages}`;
-}
-
-async function changePage(guide, offset) {
-  const state = readerState.get(guide.id);
-  if (!state) return;
-  state.page = Math.max(1, Math.min(state.pdf.numPages, state.page + offset));
-  await renderPage(guide, state);
-}
-
-async function goToPage(guide, requestedPage) {
-  const state = readerState.get(guide.id);
-  if (!state || !Number.isFinite(requestedPage)) return;
-  state.page = Math.max(1, Math.min(state.pdf.numPages, Math.trunc(requestedPage)));
-  await renderPage(guide, state);
-}
-
-async function changeZoom(guide, amount) {
-  const state = readerState.get(guide.id);
-  if (!state) return;
-  state.zoom = Math.max(0.8, Math.min(2.4, state.zoom + amount));
-  await renderPage(guide, state);
-}
 </script>
 </body>
 </html>
