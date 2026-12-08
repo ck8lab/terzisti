@@ -17,6 +17,10 @@ main { flex: 1; padding-block: 2rem 3rem; }
 .page-heading .eyebrow { color: #198754; font-size: .8rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
 .guide-card { height: 100%; border: 0; border-radius: 18px; box-shadow: 0 8px 26px rgba(20, 32, 48, .07); }
 .guide-icon { display: grid; width: 52px; height: 52px; place-items: center; border-radius: 14px; background: #e8f4ec; color: #198754; font-size: 1.5rem; }
+.guide-reader { overflow: hidden; border: 0; border-radius: 16px; background: #20242a; box-shadow: 0 8px 26px rgba(20, 32, 48, .12); }
+.guide-reader iframe { display: block; width: 100%; height: min(78vh, 1050px); min-height: 520px; border: 0; background: #fff; }
+.reader-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem 1.25rem; color: #fff; }
+.reader-toolbar h2 { margin: 0; font-size: 1rem; }
 .empty-state { max-width: 640px; margin-inline: auto; padding: 2.5rem 1.5rem; border: 1px dashed #bdc7d1; border-radius: 18px; background: #fff; text-align: center; }
 .empty-state .empty-icon { color: #198754; font-size: 2rem; }
 footer { margin-top: auto; padding: 1rem; color: #fff; text-align: center; }
@@ -29,6 +33,9 @@ footer a { color: var(--accent); text-decoration: none; }
   .page-heading { margin-bottom: 1.5rem; }
   .page-heading h1 { font-size: 1.9rem; }
   .empty-state { padding: 2rem 1rem; }
+  .guide-reader iframe { height: 72vh; min-height: 420px; }
+  .reader-toolbar { align-items: stretch; padding: .875rem; }
+  .reader-toolbar .btn { width: 100%; min-height: 44px; }
 }
 </style>
 </head>
@@ -86,13 +93,31 @@ guidePdf.forEach((guide) => {
   card.querySelector("h2").textContent = guide.title;
   const link = document.createElement("a");
   link.className = "stretched-link";
-  link.href = guide.file;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.setAttribute("aria-label", `Apri la guida ${guide.title} in una nuova scheda`);
+  link.href = `#guida-${guide.id}`;
+  link.setAttribute("aria-label", `Visualizza ${guide.title} qui sotto`);
+  link.addEventListener("click", () => {
+    window.setTimeout(() => document.getElementById(`guida-${guide.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  });
   card.appendChild(link);
   column.appendChild(card);
   guideList.appendChild(column);
+
+  const readerColumn = document.createElement("div");
+  readerColumn.className = "col-12 mt-3";
+  readerColumn.id = `guida-${guide.id}`;
+  readerColumn.innerHTML = `
+    <section class="guide-reader" aria-label="Lettore PDF: ${guide.title}">
+      <div class="reader-toolbar">
+        <h2></h2>
+        <a class="btn btn-warning fw-bold" target="_blank" rel="noopener noreferrer">Apri il PDF nel browser <i class="bi bi-box-arrow-up-right ms-1"></i></a>
+      </div>
+      <iframe title="${guide.title}" loading="lazy"></iframe>
+    </section>`;
+  readerColumn.querySelector("h2").textContent = guide.title;
+  const openLink = readerColumn.querySelector("a");
+  openLink.href = guide.file;
+  readerColumn.querySelector("iframe").src = `${guide.file}#toolbar=1&navpanes=0&view=FitH`;
+  guideList.appendChild(readerColumn);
 });
 
 if (guidePdf.length) emptyState.classList.add("d-none");
