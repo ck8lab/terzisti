@@ -21,8 +21,8 @@ body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; ove
 .page-indicator { display: flex; align-items: center; gap: .4rem; margin: 0; color: #fff; white-space: nowrap; }
 .page-indicator input { width: 4.5rem; min-height: 44px; text-align: center; }
 .zoom-label { min-width: 3.2rem; color: #fff; text-align: center; font-variant-numeric: tabular-nums; }
-.reader-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; align-items: safe center; justify-content: safe center; padding: .75rem .75rem calc(.75rem + env(safe-area-inset-bottom)); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.pdf-canvas { display: block; flex: 0 0 auto; max-width: none; background: #fff; box-shadow: 0 3px 18px rgba(0,0,0,.35); }
+.reader-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; align-items: safe center; justify-content: safe center; padding: .75rem .75rem calc(.75rem + env(safe-area-inset-bottom)); overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: none; }
+.pdf-canvas { display: block; flex: 0 0 auto; max-width: none; background: #fff; box-shadow: 0 3px 18px rgba(0,0,0,.35); transform: translate3d(0, 0, 0); opacity: 1; }
 .reader-status { position: absolute; top: .75rem; left: 50%; z-index: 1; max-width: calc(100% - 1.5rem); transform: translateX(-50%); padding: .45rem .8rem; border-radius: 999px; background: rgba(26,26,26,.88); color: #fff; text-align: center; font-size: .9rem; }
 .reader-status:empty { display: none; }
 .reader-status.error { position: static; transform: none; margin: auto; border-radius: .5rem; background: #842029; }
@@ -82,6 +82,9 @@ let zoom = 1;
 let renderTask = null;
 let renderVersion = 0;
 let resizeTimer = null;
+let touchGesture = null;
+let transitionFrame = 0;
+let transitionTimer = 0;
 
 function showError(message) {
   status.textContent = message;
@@ -89,12 +92,16 @@ function showError(message) {
   canvas.hidden = true;
 }
 
-async function renderPage() {
+async function renderPage(pageTransition = null) {
   if (!pdf) return;
   const thisRender = ++renderVersion;
   if (renderTask) renderTask.cancel();
   status.classList.remove("error");
   status.textContent = `Caricamento pagina ${pageNumber}…`;
+  canvas.style.transition = "none";
+  canvas.style.transform = "translate3d(0, 0, 0)";
+  canvas.style.transformOrigin = "center center";
+  canvas.style.opacity = "1";
   pageInput.value = pageNumber;
   previousButton.disabled = pageNumber <= 1;
   nextButton.disabled = pageNumber >= pdf.numPages;
@@ -122,16 +129,45 @@ async function renderPage() {
     renderTask = null;
     status.textContent = "";
     zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+    if (pageTransition) animatePageTransition(pageTransition);
   } catch (error) {
     if (error?.name === "RenderingCancelledException") return;
     throw error;
   }
 }
 
-function changePage(amount) {
+function animatePageTransition({ direction, axis }) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  window.cancelAnimationFrame(transitionFrame);
+  window.clearTimeout(transitionTimer);
+  const offset = direction > 0 ? "3%" : "-3%";
+  canvas.style.transition = "none";
+  canvas.style.opacity = "0.82";
+  canvas.style.transform = axis === "x"
+    ? `translate3d(${offset}, 0, 0)`
+    : `translate3d(0, ${offset}, 0)`;
+  void canvas.offsetWidth;
+  transitionFrame = window.requestAnimationFrame(() => {
+    canvas.style.transition = "transform 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms cubic-bezier(0.23, 1, 0.32, 1)";
+    canvas.style.transform = "translate3d(0, 0, 0)";
+    canvas.style.opacity = "1";
+    transitionTimer = window.setTimeout(() => {
+      canvas.style.transition = "none";
+      transitionTimer = 0;
+    }, 190);
+  });
+}
+
+function changePage(amount, axis = "y") {
   if (!pdf) return;
-  pageNumber = Math.max(1, Math.min(pdf.numPages, pageNumber + amount));
-  renderPage().catch((error) => showError("Errore durante la visualizzazione della pagina."));
+  const nextPage = Math.max(1, Math.min(pdf.numPages, pageNumber + amount));
+  if (nextPage === pageNumber) {
+    canvas.style.transition = "transform 140ms cubic-bezier(0.23, 1, 0.32, 1)";
+    canvas.style.transform = "translate3d(0, 0, 0)";
+    return;
+  }
+  pageNumber = nextPage;
+  renderPage({ direction: amount, axis }).catch(() => showError("Errore durante la visualizzazione della pagina."));
 }
 
 document.getElementById("previous-page").addEventListener("click", () => changePage(-1));
@@ -157,6 +193,130 @@ window.addEventListener("resize", () => {
     if (pdf) renderPage().catch(() => showError("Errore durante il ridimensionamento della pagina."));
   }, 180);
 });
+
+function distanceBetweenTouches(first, second) {
+  return Math.hypot(second.clientX - first.clientX, second.clientY - first.clientY);
+}
+
+function midpointBetweenTouches(first, second) {
+  return { x: (first.clientX + second.clientX) / 2, y: (first.clientY + second.clientY) / 2 };
+}
+
+stage.addEventListener("touchstart", (event) => {
+  if (event.touches.length === 2) {
+    event.preventDefault();
+    const first = event.touches[0];
+    const second = event.touches[1];
+    const midpoint = midpointBetweenTouches(first, second);
+    const bounds = canvas.getBoundingClientRect();
+    touchGesture = {
+      type: "pinch",
+      startZoom: zoom,
+      currentZoom: zoom,
+      startDistance: Math.max(1, distanceBetweenTouches(first, second)),
+      originX: midpoint.x - bounds.left,
+      originY: midpoint.y - bounds.top
+    };
+    canvas.style.willChange = "transform";
+    return;
+  }
+
+  if (event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  touchGesture = {
+    type: zoom > 1.02 ? "pan" : "page",
+    startX: touch.clientX,
+    startY: touch.clientY,
+    startScrollLeft: stage.scrollLeft,
+    startScrollTop: stage.scrollTop,
+    startTime: performance.now(),
+    moved: false,
+    axis: "y"
+  };
+}, { passive: false });
+
+stage.addEventListener("touchmove", (event) => {
+  if (!touchGesture) return;
+  if (touchGesture.type === "pinch" && event.touches.length >= 2) {
+    event.preventDefault();
+    const ratio = distanceBetweenTouches(event.touches[0], event.touches[1]) / touchGesture.startDistance;
+    touchGesture.currentZoom = Math.max(0.6, Math.min(3, touchGesture.startZoom * ratio));
+    canvas.style.transformOrigin = `${touchGesture.originX}px ${touchGesture.originY}px`;
+    canvas.style.transform = `scale(${touchGesture.currentZoom / touchGesture.startZoom})`;
+    zoomLabel.textContent = `${Math.round(touchGesture.currentZoom * 100)}%`;
+    return;
+  }
+
+  if (event.touches.length !== 1 || touchGesture.type === "pinch") return;
+  const touch = event.touches[0];
+  const deltaX = touch.clientX - touchGesture.startX;
+  const deltaY = touch.clientY - touchGesture.startY;
+
+  if (touchGesture.type === "pan") {
+    event.preventDefault();
+    stage.scrollLeft = touchGesture.startScrollLeft - deltaX;
+    stage.scrollTop = touchGesture.startScrollTop - deltaY;
+    return;
+  }
+
+  if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < 8) return;
+  event.preventDefault();
+  touchGesture.moved = true;
+  touchGesture.axis = Math.abs(deltaX) > Math.abs(deltaY) ? "x" : "y";
+  canvas.style.transition = "none";
+  canvas.style.transform = touchGesture.axis === "x"
+    ? `translate3d(${deltaX * 0.28}px, 0, 0)`
+    : `translate3d(0, ${deltaY * 0.28}px, 0)`;
+}, { passive: false });
+
+stage.addEventListener("touchend", (event) => {
+  if (!touchGesture) return;
+  if (touchGesture.type === "pinch") {
+    if (event.touches.length > 0) return;
+    zoom = touchGesture.currentZoom;
+    touchGesture = null;
+    canvas.style.willChange = "auto";
+    renderPage().catch(() => showError("Errore durante lo zoom della pagina."));
+    return;
+  }
+
+  if (event.touches.length > 0) {
+    touchGesture = null;
+    return;
+  }
+  const gesture = touchGesture;
+  touchGesture = null;
+  if (gesture.type === "pan" || !gesture.moved) return;
+
+  const touch = event.changedTouches[0];
+  const deltaX = touch.clientX - gesture.startX;
+  const deltaY = touch.clientY - gesture.startY;
+  const delta = gesture.axis === "x" ? deltaX : deltaY;
+  if (Math.abs(delta) < 56 || performance.now() - gesture.startTime > 900) {
+    canvas.style.transition = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "none"
+      : "transform 140ms cubic-bezier(0.23, 1, 0.32, 1)";
+    canvas.style.transform = "translate3d(0, 0, 0)";
+    transitionTimer = window.setTimeout(() => { canvas.style.transition = "none"; }, 170);
+    return;
+  }
+  const pageDirection = delta < 0 ? 1 : -1;
+  changePage(pageDirection, gesture.axis);
+}, { passive: false });
+
+stage.addEventListener("touchcancel", () => {
+  if (touchGesture?.type === "pinch") {
+    zoom = touchGesture.currentZoom;
+    canvas.style.willChange = "auto";
+    renderPage().catch(() => showError("Errore durante lo zoom della pagina."));
+  } else if (touchGesture?.type === "page") {
+    canvas.style.transition = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "none"
+      : "transform 140ms cubic-bezier(0.23, 1, 0.32, 1)";
+    canvas.style.transform = "translate3d(0, 0, 0)";
+  }
+  touchGesture = null;
+}, { passive: true });
 
 async function loadGuide() {
   const id = new URLSearchParams(window.location.search).get("id");
